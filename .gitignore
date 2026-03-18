@@ -1,0 +1,34 @@
+# Cabal build artifacts
+dist/
+dist-*/
+dist-newstyle/
+cabal-dev/
+*.o
+*.hi
+*.chi
+*.chs.h
+*.dyn_o
+*.dyn_hi
+
+# GHC environment files
+.ghc.environment.*
+
+# Cabal sandbox (older setups)
+.cabal-sandbox/
+cabal.sandbox.config
+
+# Logs
+*.log
+
+# Haskell Language Server / IDE
+.hls/
+.ghcide/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# VSCode
+.vscode/
