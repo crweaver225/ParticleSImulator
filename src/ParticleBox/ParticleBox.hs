@@ -1,17 +1,41 @@
 module ParticleBox.ParticleBox where 
 
-import qualified Graphics.Gloss               as GG
+import qualified Graphics.Gloss                       as GG
+import qualified Graphics.Gloss.Interface.IO.Simulate as GG
 import           Graphics.Gloss.Data.ViewPort
-import qualified Particle                     as P
+import qualified Particle                             as P
 import           Linear.V2
 import           Linear.Vector
+import           Data.IORef
+import           Data.Time
 
-type Model =       [P.Particle]
+data RenderState = RenderState
+    { lastRenderTime :: UTCTime
+    , visualFPS      :: Double
+    }
+data Model = Model { particles :: [P.Particle] }
+
 type Force =        V2 Float
 type Acceleration = V2 Float
 
-render :: Model -> GG.Picture 
-render = GG.pictures . (:) drawWalls . fmap drawParticle 
+render :: IORef RenderState -> Model -> IO GG.Picture
+render ref model = do
+    now <- getCurrentTime
+
+    RenderState lastTime fpsPrev <- readIORef ref
+
+    let dt = realToFrac (diffUTCTime now lastTime)
+        fpsInstant = if dt > 0 then 1 / dt else 0
+
+        alpha = 0.1
+        fpsSmoothed = (1 - alpha) * fpsPrev + alpha * fpsInstant
+
+    writeIORef ref (RenderState now fpsSmoothed)
+
+    return $ GG.pictures $
+        drawWalls
+         : drawFPS fpsSmoothed
+        : fmap drawParticle (particles model)
 
 drawWalls :: GG.Picture
 drawWalls = GG.lineLoop $ GG.rectanglePath (toPixels aLength) (toPixels bLength)
@@ -23,18 +47,30 @@ drawParticle (P.Particle _ (V2 x y) _) =
         x'    = toPixels x 
         y'    = toPixels y 
         color = GG.color (GG.withAlpha 0.6 GG.blue)
+
+drawFPS :: Double -> GG.Picture
+drawFPS fps =
+  GG.translate (-200) 260 $
+    GG.scale 0.1 0.1 $
+      GG.color GG.black $
+        GG.text ("FPS: " ++ show (round fps))
     
-update :: ViewPort -> P.TimeStep -> Model -> Model
-update _ dt particles = map updateParticle particles
+update :: ViewPort -> P.TimeStep -> Model -> IO Model
+update _ dt model =
+  return $
+    model
+      { particles = map updateParticle (particles model) }
   where
-    updateParticle particle@(P.Particle idx pos vel) = 
-        let pos' = pos + vel' ^* dt
-            vel' = vel * (boundaryCondition particle)
-        in P.Particle idx pos' vel'
+    updateParticle (P.Particle idx pos vel) =
+      let vel' = vel * boundaryCondition (P.Particle idx pos vel)
+          pos' = pos + vel' ^* dt
+      in P.Particle idx pos' vel'
 
 simulate :: GG.Display -> GG.Color -> Int -> IO()
 simulate display color numParticles = do 
-    GG.simulate display color 60 (initialModel numParticles) render update
+    now <- getCurrentTime
+    renderStateRef <- newIORef (RenderState now 0)
+    GG.simulateIO display color 60 (initialModel numParticles) (render renderStateRef) update
 
 toPixels :: Float -> Float 
 toPixels = (* 100.0)
@@ -43,10 +79,10 @@ dotSize :: Float
 dotSize = 0.025
 
 aLength :: Float
-aLength = 7.0
+aLength = 5
 
 bLength :: Float
-bLength = 7.0
+bLength = 5
 
 boundaryCondition :: P.Particle -> V2 Float 
 boundaryCondition (P.Particle _ (V2 x y) _)
@@ -58,8 +94,16 @@ boundaryCondition (P.Particle _ (V2 x y) _)
         x' = (abs x) + dotSize
         y' = (abs y) + dotSize
 
-initialModel :: Int -> Model 
-initialModel numParticles = [ P.Particle 1 (V2 0 0) (V2 vx vy) | i <- [0 .. numParticles - 1],
-                                                                   let vx = cos particleAngle
-                                                                       vy = sin particleAngle
-                                                                       particleAngle = fromIntegral i * 0.01]
+initialModel :: Int -> Model
+initialModel numParticles =
+  Model
+    { particles  = particleList
+    }
+  where
+    particleList =
+      [ P.Particle i (V2 0 0) (V2 vx vy)
+      | i <- [0 .. numParticles - 1]
+      , let angle = fromIntegral i * 0.01
+            vx    = cos angle
+            vy    = sin angle
+      ]

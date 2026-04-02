@@ -1,4 +1,4 @@
-# Revision history for ParticleSImulator
+# Revision history for ParticleSimulator
 
 ## 0.1.0.0 -- YYYY-mm-dd
 
