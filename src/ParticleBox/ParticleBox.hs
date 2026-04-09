@@ -8,12 +8,13 @@ import           Linear.V2
 import           Linear.Vector
 import           Data.IORef
 import           Data.Time
+import qualified Data.Vector as V
 
 data RenderState = RenderState
-    { lastRenderTime :: UTCTime
-    , visualFPS      :: Double
+    { lastRenderTime :: !UTCTime
+    , visualFPS      :: !Double
     }
-data Model = Model { particles :: [P.Particle] }
+data Model = Model { particles :: !(V.Vector P.Particle) }
 
 type Force =        V2 Float
 type Acceleration = V2 Float
@@ -34,19 +35,19 @@ render ref model = do
 
     return $ GG.pictures $
         drawWalls
-         : drawFPS fpsSmoothed
-        : fmap drawParticle (particles model)
+        : drawFPS fpsSmoothed
+        : V.toList (V.map drawParticle (particles model))
 
 drawWalls :: GG.Picture
 drawWalls = GG.lineLoop $ GG.rectanglePath (toPixels aLength) (toPixels bLength)
 
 drawParticle :: P.Particle -> GG.Picture 
 drawParticle (P.Particle _ (V2 x y) _) = 
-    GG.translate x' y' $ color (GG.circleSolid $ toPixels dotSize)
+    GG.translate x' y' $ color particleShape
     where 
         x'    = toPixels x 
         y'    = toPixels y 
-        color = GG.color (GG.withAlpha 0.6 GG.blue)
+        color = GG.color (GG.withAlpha 0.6 GG.black)
 
 drawFPS :: Double -> GG.Picture
 drawFPS fps =
@@ -59,7 +60,7 @@ update :: ViewPort -> P.TimeStep -> Model -> IO Model
 update _ dt model =
   return $
     model
-      { particles = map updateParticle (particles model) }
+      { particles = V.map updateParticle (particles model) }
   where
     updateParticle (P.Particle idx pos vel) =
       let vel' = vel * boundaryCondition (P.Particle idx pos vel)
@@ -71,6 +72,9 @@ simulate display color numParticles = do
     now <- getCurrentTime
     renderStateRef <- newIORef (RenderState now 0)
     GG.simulateIO display color 60 (initialModel numParticles) (render renderStateRef) update
+
+particleShape :: GG.Picture 
+particleShape = GG.circleSolid (toPixels dotSize)
 
 toPixels :: Float -> Float 
 toPixels = (* 100.0)
@@ -97,7 +101,7 @@ boundaryCondition (P.Particle _ (V2 x y) _)
 initialModel :: Int -> Model
 initialModel numParticles =
   Model
-    { particles  = particleList
+    { particles  = V.fromList particleList
     }
   where
     particleList =

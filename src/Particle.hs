@@ -14,9 +14,9 @@ type Index    = Int
 type TimeStep = Float 
 
 data Particle = Particle 
-    { index    :: Index
-    , position :: Position 
-    , velocity :: Velocity
+    { index    :: !Index
+    , position :: !Position 
+    , velocity :: !Velocity
     } deriving (Show)
 
 instance Eq Particle where 
