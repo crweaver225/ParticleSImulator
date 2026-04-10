@@ -8,7 +8,9 @@ import           Linear.V2
 import           Linear.Vector
 import           Data.IORef
 import           Data.Time
+import           Data.List (foldl')
 import qualified Data.Vector as V
+import qualified CollisionEngine.CollisionEngine      as CE
 
 data RenderState = RenderState
     { lastRenderTime :: !UTCTime
@@ -57,15 +59,24 @@ drawFPS fps =
         GG.text ("FPS: " ++ show (round fps))
     
 update :: ViewPort -> P.TimeStep -> Model -> IO Model
-update _ dt model =
+update _ dt model = do 
+  let ps   = particles model 
+      grid = CE.buildGrid ps
+
   return $
     model
-      { particles = V.map updateParticle (particles model) }
+      { particles = V.map (updateParticle grid) (particles model) }
+      
   where
-    updateParticle (P.Particle idx pos vel) =
-      let vel' = vel * boundaryCondition (P.Particle idx pos vel)
-          pos' = pos + vel' ^* dt
-      in P.Particle idx pos' vel'
+    
+    updateParticle grid p@(P.Particle idx pos vel) = 
+        let neighbors = CE.nearby grid p
+            colliders = filter (CE.collides dotSize p) neighbors 
+            vel' = vel * boundaryCondition (P.Particle idx pos vel)
+            vel'' = foldl' (CE.resolveCollision p) vel' colliders
+            
+            pos' = P.position p + vel' ^* dt 
+        in P.Particle (P.index p) pos' vel''
 
 simulate :: GG.Display -> GG.Color -> Int -> IO()
 simulate display color numParticles = do 
@@ -100,14 +111,19 @@ boundaryCondition (P.Particle _ (V2 x y) _)
 
 initialModel :: Int -> Model
 initialModel numParticles =
-  Model
-    { particles  = V.fromList particleList
-    }
+  Model { particles = V.generate numParticles mkParticle }
   where
-    particleList =
-      [ P.Particle i (V2 0 0) (V2 vx vy)
-      | i <- [0 .. numParticles - 1]
-      , let angle = fromIntegral i * 0.01
-            vx    = cos angle
-            vy    = sin angle
-      ]
+
+    cols = ceiling (sqrt (fromIntegral numParticles))
+
+    mkParticle i =
+      let angle = fromIntegral i * (1.05 * pi / fromIntegral numParticles)
+          radius = 1.0
+
+          x = radius * cos angle
+          y = radius * sin angle
+
+          vx = cos angle
+          vy = sin angle
+      in P.Particle i (V2 x y) (V2 vx vy)
+

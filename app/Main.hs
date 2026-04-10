@@ -13,7 +13,7 @@ main = do
     PB.simulate 
         (GG.InWindow "Particle Simulator" (600, 600) (100, 100)) 
         GG.white 
-        2000
+        500
 
 waitForSpace :: IO ()
 waitForSpace = do
